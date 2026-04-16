@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kawaii Pastel Tetris</title>
+    <style>
+        :root {
+            --bg-color: #fff5f8;
+            --panel-color: #ffffff;
+            --accent-color: #ffb7ce;
+            --text-color: #7d5a5a;
+            --grid-color: #fce4ec;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        h1 {
+            margin: 10px 0;
+            font-size: 24px;
+            color: var(--accent-color);
+            text-shadow: 2px 2px #fff;
+        }
+
+        #game-container {
+            display: flex;
+            gap: 20px;
+            padding: 20px;
+            background: var(--panel-color);
+            border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(255, 183, 206, 0.3);
+            border: 4px solid var(--accent-color);
+        }
+
+        #canvas-wrapper {
+            position: relative;
+            background-color: var(--grid-color);
+            border-radius: 10px;
+            line-height: 0;
+        }
+
+        canvas {
+            border-radius: 10px;
+            display: block;
+        }
+
+        #side-panel {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-width: 120px;
+        }
+
+        .stat-box {
+            background: var(--bg-color);
+            padding: 15px;
+            border-radius: 15px;
+            text-align: center;
+            margin-bottom: 15px;
+            border: 2px solid var(--accent-color);
+        }
+
+        .stat-label {
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 5px;
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: var(--accent-color);
+        }
+
+        #controls-hint {
+            font-size: 12px;
+            line-height: 1.6;
+            margin-top: 10px;
+            color: #9e7a7a;
+        }
+
+        /* Modal styling */
+        #modal-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 245, 248, 0.85);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+
+        .modal {
+            background: white;
+            padding: 40px;
+            border-radius: 30px;
+            text-align: center;
+            border: 5px solid var(--accent-color);
+            box-shadow: 0 15px 35px rgba(0,0,0,0.1);
+        }
+
+        button {
+            background: var(--accent-color);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 50px;
+            font-size: 18px;
+            cursor: pointer;
+            transition: transform 0.2s, background 0.2s;
+            margin-top: 20px;
+            font-weight: bold;
+        }
+
+        button:hover {
+            transform: scale(1.05);
+            background: #ff9ebc;
+        }
+
+        /* Mobile Controls */
+        #mobile-controls {
+            display: none;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        @media (max-width: 600px) {
+            #game-container {
+                flex-direction: column;
+                transform: scale(0.9);
+            }
+            #mobile-controls {
+                display: grid;
+            }
+        }
+
+        .btn-control {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: var(--accent-color);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            user-select: none;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Pastel Tetris ✨</h1>
+
+    <div id="game-container">
+        <div id="canvas-wrapper">
+            <canvas id="tetris" width="240" height="480"></canvas>
+        </div>
+
+        <div id="side-panel">
+            <div>
+                <div class="stat-box">
+                    <div class="stat-label">SCORE</div>
+                    <div id="score" class="stat-value">0</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">LINES</div>
+                    <div id="lines" class="stat-value">0</div>
+                </div>
+            </div>
+            
+            <div id="controls-hint">
+                矢印キー: 移動<br>
+                上キー: 回転<br>
+                下キー: 加速<br>
+                スペース: 一気に落とす
+            </div>
+        </div>
+    </div>
+
+    <!-- Mobile controls for touch devices -->
+    <div id="mobile-controls">
+        <div class="btn-control" id="ctrl-left">←</div>
+        <div class="btn-control" id="ctrl-up">↻</div>
+        <div class="btn-control" id="ctrl-right">→</div>
+        <div></div>
+        <div class="btn-control" id="ctrl-down">↓</div>
+        <div></div>
+    </div>
+
+    <div id="modal-overlay">
+        <div class="modal">
+            <h2 id="modal-title">READY?</h2>
+            <p id="modal-msg">パステルカラーの世界でテトリス！</p>
+            <button id="start-btn">START</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('tetris');
+        const context = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const linesElement = document.getElementById('lines');
+        const startBtn = document.getElementById('start-btn');
+        const modalOverlay = document.getElementById('modal-overlay');
+
+        context.scale(24, 24);
+
+        // Kawaii Color Palette
+        const COLORS = [
+            null,
+            '#FFB7CE', // Pink (T)
+            '#B2EBF2', // Cyan (I)
+            '#F0F4C3', // Lime (O)
+            '#D1C4E9', // Purple (L)
+            '#FFE0B2', // Orange (J)
+            '#C8E6C9', // Green (S)
+            '#F8BBD0', // Rose (Z)
+        ];
+
+        function createPiece(type) {
+            if (type === 'I') {
+                return [
+                    [0, 1, 0, 0],
+                    [0, 1, 0, 0],
+                    [0, 1, 0, 0],
+                    [0, 1, 0, 0],
+                ];
+            } else if (type === 'L') {
+                return [
+                    [0, 2, 0],
+                    [0, 2, 0],
+                    [0, 2, 2],
+                ];
+            } else if (type === 'J') {
+                return [
+                    [0, 3, 0],
+                    [0, 3, 0],
+                    [3, 3, 0],
+                ];
+            } else if (type === 'O') {
+                return [
+                    [4, 4],
+                    [4, 4],
+                ];
+            } else if (type === 'Z') {
+                return [
+                    [5, 5, 0],
+                    [0, 5, 5],
+                    [0, 0, 0],
+                ];
+            } else if (type === 'S') {
+                return [
+                    [0, 6, 6],
+                    [6, 6, 0],
+                    [0, 0, 0],
+                ];
+            } else if (type === 'T') {
+                return [
+                    [0, 7, 0],
+                    [7, 7, 7],
+                    [0, 0, 0],
+                ];
+            }
+        }
+
+        function createMatrix(w, h) {
+            const matrix = [];
+            while (h--) {
+                matrix.push(new Array(w).fill(0));
+            }
+            return matrix;
+        }
+
+        function drawMatrix(matrix, offset) {
+            matrix.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value !== 0) {
+                        // Shadow for depth
+                        context.fillStyle = 'rgba(0,0,0,0.05)';
+                        context.fillRect(x + offset.x + 0.1, y + offset.y + 0.1, 0.9, 0.9);
+                        
+                        // Block body
+                        context.fillStyle = COLORS[value];
+                        // Rounded rectangle effect
+                        const r = 0.2; // radius
+                        const xx = x + offset.x;
+                        const yy = y + offset.y;
+                        
+                        context.beginPath();
+                        context.roundRect(xx + 0.05, yy + 0.05, 0.9, 0.9, [0.15]);
+                        context.fill();
+                        
+                        // Highlight
+                        context.fillStyle = 'rgba(255,255,255,0.3)';
+                        context.fillRect(xx + 0.15, yy + 0.15, 0.2, 0.2);
+                    }
+                });
+            });
+        }
+
+        function draw() {
+            // Clear background
+            context.fillStyle = '#fce4ec';
+            context.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw grid lines subtly
+            context.strokeStyle = 'rgba(255,255,255,0.5)';
+            context.lineWidth = 0.02;
+            for(let i=0; i<10; i++) {
+                context.beginPath(); context.moveTo(i, 0); context.lineTo(i, 20); context.stroke();
+            }
+            for(let i=0; i<20; i++) {
+                context.beginPath(); context.moveTo(0, i); context.lineTo(10, i); context.stroke();
+            }
+
+            drawMatrix(arena, {x: 0, y: 0});
+            drawMatrix(player.matrix, player.pos);
+        }
+
+        function merge(arena, player) {
+            player.matrix.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value !== 0) {
+                        arena[y + player.pos.y][x + player.pos.x] = value;
+                    }
+                });
+            });
+        }
+
+        function rotate(matrix, dir) {
+            for (let y = 0; y < matrix.length; ++y) {
+                for (let x = 0; x < y; ++x) {
+                    [
+                        matrix[x][y],
+                        matrix[y][x],
+                    ] = [
+                        matrix[y][x],
+                        matrix[x][y],
+                    ];
+                }
+            }
+            if (dir > 0) {
+                matrix.forEach(row => row.reverse());
+            } else {
+                matrix.reverse();
+            }
+        }
+
+        function collide(arena, player) {
+            const [m, o] = [player.matrix, player.pos];
+            for (let y = 0; y < m.length; ++y) {
+                for (let x = 0; x < m[y].length; ++x) {
+                    if (m[y][x] !== 0 &&
+                       (arena[y + o.y] && arena[y + o.y][x + o.x]) !== 0) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function arenaSweep() {
+            let rowCount = 1;
+            outer: for (let y = arena.length - 1; y > 0; --y) {
+                for (let x = 0; x < arena[y].length; ++x) {
+                    if (arena[y][x] === 0) {
+                        continue outer;
+                    }
+                }
+                const row = arena.splice(y, 1)[0].fill(0);
+                arena.unshift(row);
+                ++y;
+
+                player.score += rowCount * 10;
+                player.lines += 1;
+                rowCount *= 2;
+            }
+            updateScore();
+        }
+
+        function playerDrop() {
+            player.pos.y++;
+            if (collide(arena, player)) {
+                player.pos.y--;
+                merge(arena, player);
+                playerReset();
+                arenaSweep();
+                updateScore();
+            }
+            dropCounter = 0;
+        }
+
+        function playerHardDrop() {
+            while (!collide(arena, player)) {
+                player.pos.y++;
+            }
+            player.pos.y--;
+            merge(arena, player);
+            playerReset();
+            arenaSweep();
+            updateScore();
+            dropCounter = 0;
+        }
+
+        function playerMove(dir) {
+            player.pos.x += dir;
+            if (collide(arena, player)) {
+                player.pos.x -= dir;
+            }
+        }
+
+        function playerReset() {
+            const pieces = 'ILJOTSZ';
+            player.matrix = createPiece(pieces[pieces.length * Math.random() | 0]);
+            player.pos.y = 0;
+            player.pos.x = (arena[0].length / 2 | 0) -
+                           (player.matrix[0].length / 2 | 0);
+            if (collide(arena, player)) {
+                gameOver();
+            }
+        }
+
+        function playerRotate(dir) {
+            const pos = player.pos.x;
+            let offset = 1;
+            rotate(player.matrix, dir);
+            while (collide(arena, player)) {
+                player.pos.x += offset;
+                offset = -(offset + (offset > 0 ? 1 : -1));
+                if (offset > player.matrix[0].length) {
+                    rotate(player.matrix, -dir);
+                    player.pos.x = pos;
+                    return;
+                }
+            }
+        }
+
+        let dropCounter = 0;
+        let dropInterval = 1000;
+        let lastTime = 0;
+        let isPaused = true;
+
+        function update(time = 0) {
+            if (isPaused) return;
+            
+            const deltaTime = time - lastTime;
+            lastTime = time;
+
+            dropCounter += deltaTime;
+            if (dropCounter > dropInterval) {
+                playerDrop();
+            }
+
+            draw();
+            requestAnimationFrame(update);
+        }
+
+        function updateScore() {
+            scoreElement.innerText = player.score;
+            linesElement.innerText = player.lines;
+            // Increase difficulty
+            dropInterval = Math.max(100, 1000 - (player.lines * 20));
+        }
+
+        function gameOver() {
+            isPaused = true;
+            document.getElementById('modal-title').innerText = "GAME OVER";
+            document.getElementById('modal-msg').innerText = `最終スコア: ${player.score}`;
+            document.getElementById('start-btn').innerText = "RETRY";
+            modalOverlay.style.display = 'flex';
+        }
+
+        const arena = createMatrix(10, 20);
+
+        const player = {
+            pos: {x: 0, y: 0},
+            matrix: null,
+            score: 0,
+            lines: 0,
+        };
+
+        // Key Controls
+        document.addEventListener('keydown', event => {
+            if (isPaused) return;
+            if (event.keyCode === 37) { // Left
+                playerMove(-1);
+            } else if (event.keyCode === 39) { // Right
+                playerMove(1);
+            } else if (event.keyCode === 40) { // Down
+                playerDrop();
+            } else if (event.keyCode === 38) { // Up
+                playerRotate(1);
+            } else if (event.keyCode === 32) { // Space
+                playerHardDrop();
+            }
+        });
+
+        // Mobile Controls
+        document.getElementById('ctrl-left').addEventListener('pointerdown', () => playerMove(-1));
+        document.getElementById('ctrl-right').addEventListener('pointerdown', () => playerMove(1));
+        document.getElementById('ctrl-down').addEventListener('pointerdown', () => playerDrop());
+        document.getElementById('ctrl-up').addEventListener('pointerdown', () => playerRotate(1));
+
+        // Start / Reset
+        startBtn.addEventListener('click', () => {
+            arena.forEach(row => row.fill(0));
+            player.score = 0;
+            player.lines = 0;
+            playerReset();
+            updateScore();
+            isPaused = false;
+            modalOverlay.style.display = 'none';
+            lastTime = performance.now();
+            update();
+        });
+
+        // Initial draw
+        draw();
+    </script>
+</body>
+</html>
